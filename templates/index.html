@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Password Strength + Breach Check</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
+    input { padding: 10px; width: 100%; font-size: 16px; margin-top: 8px; }
+    button { margin-top: 12px; padding: 10px 14px; font-size: 16px; cursor: pointer; }
+    .bar { height: 12px; background: #eee; border-radius: 999px; overflow: hidden; margin-top: 10px; }
+    .fill { height: 100%; width: 0%; background: #333; transition: width 200ms ease; }
+    .card { margin-top: 18px; padding: 14px; border: 1px solid #ddd; border-radius: 10px; }
+    .muted { color: #666; }
+  </style>
+</head>
+<body>
+  <h1>Password Strength Checker</h1>
+  <p class="muted">Checks strength (zxcvbn), common-password list, and breach exposure (HIBP k-anonymity).</p>
+
+  <label for="pw"><b>Password</b></label>
+  <input id="pw" type="password" placeholder="Enter password to check" />
+  <button id="btn">Check</button>
+
+  <div class="bar"><div class="fill" id="fill"></div></div>
+
+  <div class="card" id="result">Enter a password and click Check.</div>
+
+  <script>
+    const resultDiv = document.getElementById("result");
+    const fill = document.getElementById("fill");
+
+    function scoreLabel(score) {
+      return ["Very weak","Weak","Okay","Good","Strong"][score] || "Unknown";
+    }
+    function percentFromScore(score) {
+      return [5, 25, 50, 75, 100][score] || 0;
+    }
+    function formatNumber(n) {
+      return new Intl.NumberFormat().format(n);
+    }
+
+    document.getElementById("btn").addEventListener("click", async () => {
+      const password = document.getElementById("pw").value;
+
+      const res = await fetch("/check", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ password })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        fill.style.width = "0%";
+        resultDiv.innerHTML = `<p style="color:red;"><b>Error:</b> ${data.error || "Unknown error"}</p>`;
+        return;
+      }
+
+      fill.style.width = percentFromScore(data.score) + "%";
+
+      resultDiv.innerHTML = `
+        <p><b>Strength:</b> ${scoreLabel(data.score)} (score ${data.score}/4)</p>
+        <p><b>Common password:</b> ${data.is_common ? "Yes" : "No"}</p>
+        <p><b>Times found in breaches:</b> ${formatNumber(data.pwned_count)}</p>
+        <p><b>Crack time (online throttling):</b> ${data.crack_times.online_throttling_100_per_hour}</p>
+        <p><b>Warning:</b> ${data.feedback.warning || "None"}</p>
+        <p><b>Suggestions:</b> ${
+          (data.feedback.suggestions || []).length
+            ? "<ul>" + data.feedback.suggestions.map(s => `<li>${s}</li>`).join("") + "</ul>"
+            : "None"
+        }</p>
+      `;
+    });
+  </script>
+</body>
+</html>
